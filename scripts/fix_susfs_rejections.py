@@ -148,12 +148,19 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
     if "SUSFS_IS_INODE_OPEN_REDIRECT(inode)" not in region:
         region = replace_once(region, inode_anchor, inode_anchor + "\n\n" + hooks.rstrip(), "task_mmu SUSFS map/open redirect")
 
-    kstat_anchor = "\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;"
-    kstat = """#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+    # Anchor SUS_KSTAT to the ordinary inode metadata path, not the
+    # separate OPEN_REDIRECT fallback where pgoff is reset before goto.
+    kstat_anchor = """\t\tdev = inode->i_sb->s_dev;
+\t\tino = inode->i_ino;
+\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;"""
+    kstat = """\t\tdev = inode->i_sb->s_dev;
+\t\tino = inode->i_ino;
+\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;
+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 \t\tsusfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT"""
     if "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode" not in region:
-        region = replace_once(region, kstat_anchor, kstat_anchor + "\n" + kstat, "task_mmu SUS_KSTAT")
+        region = replace_once(region, kstat_anchor, kstat, "task_mmu SUS_KSTAT")
 
     orig_anchor = "\tstart = vma->vm_start;"
     if "orig_flow:" not in region:
