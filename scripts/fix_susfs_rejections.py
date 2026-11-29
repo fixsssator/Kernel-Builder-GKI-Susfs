@@ -195,7 +195,7 @@ def fix_stat():
 extern void susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode, struct kstat *stat, u32 result_mask);
 #endif
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-plain mnt prototypeextern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
+extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
 #endif
 """
     if "susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode" not in s:
@@ -279,7 +279,7 @@ plain mnt prototypeextern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mo
 
     p.write_text(s)
     check = p.read_text()
-    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);" not in check or "susfs_get_non_sus_mnt_id_from_mnt(real_mount(path->mnt))" not in check:
+    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);" not in check or "susfs_get_non_sus_mnt_id_unique_from_mnt(real_mount(path->mnt))" not in check:
         die("stat: SUSFS KSTAT/MOUNT hooks verification failed")
     (ROOT / "fs/stat.c.rej").unlink(missing_ok=True)
     print("[+] stat.c: SUS_KSTAT and SUS_MOUNT hooks applied")
