@@ -80,7 +80,7 @@ def fix_task_mmu():
 \t\t\t\tseq_pad(m, ' ');
 \t\t\t\tif (spoofed_redirected_name)
 \t\t\t\t\tseq_puts(m, spoofed_redirected_name);
-\t\t\t\tseq_putc(m, '\\n');
+\t\t\t\tseq_putc(m, '\n');
 \t\t\t\tsrcu_read_unlock(&susfs_srcu_open_redirect, srcu_idx);
 \t\t\t\treturn;
 \t\t\t}
@@ -101,13 +101,13 @@ def fix_task_mmu():
 \t\tsusfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 """
-    pgoff = ("\\t\\tdev = inode->i_sb->s_dev;\\n"
-             "\\t\\tino = inode->i_ino;\\n"
-             "\\t\\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;")
+    pgoff = ("\t\tdev = inode->i_sb->s_dev;\n"
+             "\t\tino = inode->i_ino;\n"
+             "\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;")
     if "susfs_sus_kstat_spoof_show_map_vma" not in region:
         if region.count(pgoff) != 1:
             die("task_mmu: expected unique inode metadata anchor in show_map_vma")
-        region = region.replace(pgoff, pgoff + "\\n" + kstat.rstrip(), 1)
+        region = region.replace(pgoff, pgoff + "\n" + kstat.rstrip(), 1)
     s = s[:start] + region + s[end:]
     p.write_text(s)
     check = p.read_text()
