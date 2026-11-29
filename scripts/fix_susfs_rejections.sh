@@ -60,6 +60,10 @@ if [ -f "common/fs/proc/task_mmu.c.rej" ]; then
     fi
 fi
 
+# Android 16 6.12 LTS: reapply the three known SUSFS hooks at source anchors.
+# The helper removes a .rej only after verifying the corresponding hook.
+python3 ../scripts/fix_susfs_rejections.py
+
 # Final Validation
 echo ">>> Checking for unresolved patch rejections..."
 mapfile -t REMAINING_REJ < <(find common -type f -name '*.rej')
