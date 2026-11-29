@@ -173,6 +173,10 @@ if [ "$ENABLE_NOMOUNT" = "true" ] || [ "$ENABLE_NET_OPTS" = "true" ]; then
                     # Print clean validation status
                     if [ "$VAL" = "y" ]; then
                         printf "  [ PASS ] %-40s = %s\n" "$CFG" "$VAL"
+                    elif [ "$CFG" = "CONFIG_NOMOUNT" ] && [ "$ENABLE_NOMOUNT" = "true" ]; then
+                        printf "  [ FAIL ] %-40s = %s (built-in y required)\\n" "$CFG" "${VAL:-missing}"
+                        echo "[-] NoMount must be built into the kernel (CONFIG_NOMOUNT=y)." >&2
+                        exit 1
                     elif [ "$VAL" = "m" ]; then
                         printf "  [ WARN ] %-40s = %s (Module)\n" "$CFG" "$VAL"
                     else
