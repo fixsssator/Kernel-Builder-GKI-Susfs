@@ -430,10 +430,10 @@ jobs:
           curl -fsSL "$BASE_URL/patches/nomount_fionread_do_vfs_ioctl.patch" -o "$PATCH_DIR/nomount_fionread_do_vfs_ioctl.patch"
 
           echo ">>> Applying NoMount Suite kernel integration patches before SUSFS..."
-          cd kernel_workspace
+          cd kernel_workspace/common
           patch --batch --forward --fuzz=0 -p1 < "$PATCH_DIR/nomount_kernel_integration.patch"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH_DIR/nomount_fionread_do_vfs_ioctl.patch"
-          cd ..
+          cd ../..
 
           echo "CONFIG_NOMOUNT=y" >> "$GITHUB_STEP_SUMMARY"
           echo "NoMount Suite: $NOMOUNT_TAG ($NOMOUNT_COMMIT)" >> "$GITHUB_STEP_SUMMARY"
