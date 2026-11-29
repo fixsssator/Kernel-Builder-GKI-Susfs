@@ -148,19 +148,26 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
     if "SUSFS_IS_INODE_OPEN_REDIRECT(inode)" not in region:
         region = replace_once(region, inode_anchor, inode_anchor + "\n\n" + hooks.rstrip(), "task_mmu SUSFS map/open redirect")
 
-    # Anchor SUS_KSTAT to the ordinary inode metadata path, not the
-    # separate OPEN_REDIRECT fallback where pgoff is reset before goto.
-    kstat_anchor = """\t\tdev = inode->i_sb->s_dev;
-\t\tino = inode->i_ino;
-\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;"""
-    kstat = """\t\tdev = inode->i_sb->s_dev;
-\t\tino = inode->i_ino;
-\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;
-#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-\t\tsusfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT"""
+    # Match the ordinary dev/ino/pgoff sequence independent of indentation.
+    # The OPEN_REDIRECT fallback has a standalone pgoff assignment and must
+    # not receive the KSTAT hook.
+    kstat_pattern = re.compile(
+        r"(?m)^(?P<indent>[ \\t]*)dev = inode->i_sb->s_dev;\\n"
+        r"(?P=indent)ino = inode->i_ino;\\n"
+        r"(?P=indent)pgoff = \\(\\(loff_t\\)vma->vm_pgoff\\) << PAGE_SHIFT;"
+    )
     if "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode" not in region:
-        region = replace_once(region, kstat_anchor, kstat, "task_mmu SUS_KSTAT")
+        matches = list(kstat_pattern.finditer(region))
+        if len(matches) != 1:
+            die(f"task_mmu SUS_KSTAT: expected one ordinary dev/ino/pgoff sequence, found {len(matches)}")
+        m = matches[0]
+        indent = m.group("indent")
+        replacement = m.group(0) + (
+            "\\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\\n"
+            + indent + "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);\\n"
+            + "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT"
+        )
+        region = region[:m.start()] + replacement + region[m.end():]
 
     orig_anchor = "\tstart = vma->vm_start;"
     if "orig_flow:" not in region:
