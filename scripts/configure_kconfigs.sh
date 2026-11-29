@@ -59,12 +59,8 @@ cd common
     # 4. INTEGRATE COMBINED KCONFIG FRAGMENT
     if [ -s "$COMBINED_FRAG" ]; then
         
-        if [ "$ENABLE_NOMOUNT" = "true" ]; then
-            echo ">>> Dynamically wiring NoMount hooks into VFS tree..."
-            grep -q "nomount" fs/Makefile || echo 'obj-$(CONFIG_NOMOUNT)		+= nomount/' >> fs/Makefile
-            grep -q "nomount" fs/Kconfig || echo 'source "fs/nomount/Kconfig"' >> fs/Kconfig
-        fi
-
+        # NoMount Suite adds CONFIG_NOMOUNT and fs/nomount.o through its
+        # upstream kernel integration patch, applied before SUSFS in the workflow.
         case "$BASE_VER" in
             5.10)
                 echo ">>> Injecting Legacy 5.10 Kconfig Fragment..."
