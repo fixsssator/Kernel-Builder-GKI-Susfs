@@ -147,6 +147,10 @@ if [ "$ENABLE_NOMOUNT" = "true" ] || [ "$ENABLE_NET_OPTS" = "true" ]; then
         fi
 
         if [ -z "$CONFIG_SRC" ]; then
+            if [ "$ENABLE_NOMOUNT" = "true" ]; then
+                echo "[-] Cannot verify the compiled kernel config; refusing to publish a NoMount build." >&2
+                exit 1
+            fi
             echo "[!] WARN: Could not locate compiled kernel configuration target."
         else
             echo ">>> Extracting definitions from: $CONFIG_SRC"
@@ -173,6 +177,10 @@ if [ "$ENABLE_NOMOUNT" = "true" ] || [ "$ENABLE_NET_OPTS" = "true" ]; then
                         printf "  [ WARN ] %-40s = %s (Module)\n" "$CFG" "$VAL"
                     else
                         printf "  [ DROP ] %-40s = MISSING/OVERRIDDEN\n" "$CFG"
+                        if [ "$ENABLE_NOMOUNT" = "true" ] && [ "$CFG" = "CONFIG_NOMOUNT" ]; then
+                            echo "[-] CONFIG_NOMOUNT is not enabled in the compiled kernel." >&2
+                            exit 1
+                        fi
                     fi
                 done
             fi
