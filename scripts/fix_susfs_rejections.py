@@ -124,12 +124,11 @@ def fix_stat():
 \tif (susfs_is_current_app_uid()) {
 \t\tbool is_fuse = false;
 \t\tif (susfs_is_inode_sus_kstat(d_backing_inode(path->dentry), &is_fuse)) {
-\t\t\tif (!is_fuse) {
-\t\t\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id;
-\t\t\t\tstat->result_mask |= STATX_SUS_KSTAT;
-\t\t\t}
 \t\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id;
-\t\t\tstat->result_mask |= STATX_SUS_KSTAT_FUSE;
+\t\t\tif (is_fuse)
+\t\t\t\tstat->result_mask |= STATX_SUS_KSTAT_FUSE;
+\t\t\telse
+\t\t\t\tstat->result_mask |= STATX_SUS_KSTAT;
 \t\t}
 \t}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
@@ -207,6 +206,9 @@ def fix_stat():
     if "susfs_get_non_sus_mnt_id_unique_from_mnt(real_mount(path->mnt))" not in s:
         anchor = "\tint error = vfs_getattr(path, stat, request_mask, flags);"
         s = replace_once(s, anchor, anchor + "\n\n" + post.rstrip(), "stat vfs_statx_path")
+    label_anchor = "\tif (path_mounted(path))"
+    if "bypass_orig_flow:" not in s:
+        s = replace_once(s, label_anchor, "\nbypass_orig_flow:\n" + label_anchor, "statx bypass label")
     p.write_text(s)
     check = p.read_text()
     if "susfs_get_non_sus_mnt_id_unique_from_mnt(real_mount(path->mnt))" not in check or "susfs_is_inode_sus_kstat(d_backing_inode(path->dentry)" not in check:
