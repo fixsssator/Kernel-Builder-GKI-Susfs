@@ -33,6 +33,7 @@ on:
           - BakaSU
           - KernelSU
           - Stock
+        default: BakaSU
 
       enable_ksu_susfs:
         description: "Integrate Root Manager and SUSFS? (Select main channel for kernel root without susfs)"
@@ -47,10 +48,10 @@ on:
         default: false
 
       enable_nomount:
-        description: "Inject nomount VFS module"
+        description: "Build in the latest NoMount Suite engine and bundle its module"
         required: false
         type: boolean
-        default: false
+        default: true
         
       ota_url:
         description: "Full OTA ZIP URL (blank produces AK3 zip)"
