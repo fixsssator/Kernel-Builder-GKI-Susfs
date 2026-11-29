@@ -15,7 +15,7 @@ The result is a single, tailor-made kernel artifact paired with its matching Man
 
 ### ✨ Advantages
 * **No Waiting for Updates:** No need to wait for a maintainer to trigger a batch build. When Google drops a new GKI update or a root manager pushes a new commit, you can compile immediately.
-* **Three Build Channels (`stable`, `dynamic`, `main`):** Build from verified, safe forks by default (`stable`), pull bleeding-edge upstream commits on demand (`dynamic`), or build kernel root without SuSFS (`main`).
+* **Three Build Channels (`stable`, `dynamic`, `main`):** `dynamic` is the default and resolves the latest upstream root-manager revision with a valid CI artifact; `stable` uses verified forks; `main` builds kernel root without SuSFS.
 * **Precision Output:** Instead of sifting through hundreds of zips, the CI builds only the exact target version and root configuration you request.
 * **Matched Manager APKs:** Automatically resolves and packages the matching Manager APK alongside your kernel build (with multi-source fallbacks where needed, including Forgejo/CNB/GitHub for SukiSU-Nova).
 * **Built-In OTA Validation:** Pre-validates any supplied OTA URL for `payload.bin` compatibility before starting a full kernel compile.
@@ -25,7 +25,7 @@ The result is a single, tailor-made kernel artifact paired with its matching Man
 * **Automatic KPM Injection (SukiSU-Nova):** Automatically extracts `kpimg`, compiles `kptools` from source, and patches the compiled kernel `Image` for KernelPatch Module (KPM) support.
 * **Smart Stock Isolation:** Select `Stock` to build from a pristine Google source tree without root source code—ideal for APatch or Magisk users who want custom Kconfigs or network tweaks baked in.
 * **SuSFS Integration:** Automated common-side SuSFS patching and rejection handling across GKI branches (`5.10` / Android 12 through `6.18` / Android 17).
-* **NoMount VFS:** Automatically pulls the latest `nomount.c` and `nomount.h` from `maxsteeel/nomount`, wires them into the kernel build, and bundles the latest flashable `NoMount-KSU-Module` artifact.
+* **NoMount Suite (built-in engine):** When enabled, resolves the latest `Bouteillepleine/NoMount-Suite` release, applies its hookless kernel integration and VFS ioctl patches before SuSFS, builds with `CONFIG_NOMOUNT=y`, and bundles the matching `00_NoMount-Module` zip for kernels with the engine built in.
 * **Network Optimizations:** One-click injection of BBR congestion control, CAKE queuing, TCP FastOpen, and ECN, along with version-aware user patches.
 * **Custom `uname` Identity:** Optionally override the kernel release suffix (`uname -r`) and build timestamp (`uname -v`), or leave blank to preserve the official Google kernel commit hash and timestamp.
 * **Flexible Packaging:** Outputs a ready-to-flash `AnyKernel3` (AK3) zip by default. Supply a direct full OTA ZIP URL to extract the stock `boot.img`, swap in the compiled `Image` with `magiskboot`, and package both the repacked `boot.img` and an AK3 zip.
