@@ -192,11 +192,10 @@ def fix_stat():
         s = s.replace(anchor, anchor + "\n\n#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#include <linux/version.h>\n#endif", 1)
 
     externs = """#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-extern void susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode, struct kstat *stat);
+extern void susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode, struct kstat *stat, u32 result_mask);
 #endif
 #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-extern int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);
-extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
+plain mnt prototypeextern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
 #endif
 """
     if "susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode" not in s:
@@ -204,15 +203,15 @@ extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
         s = replace_once(s, anchor, anchor + "\n\n" + externs.rstrip(), "stat SUSFS extern declarations")
 
     generic_anchor = "\tstat->blocks = inode->i_blocks;"
-    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat);" not in s:
-        s = replace_once(s, generic_anchor, generic_anchor + "\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat);\n#endif", "stat generic_fillattr")
+    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);" not in s:
+        s = replace_once(s, generic_anchor, generic_anchor + "\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);\n#endif", "stat generic_fillattr")
 
     start = s.find("int vfs_getattr_nosec(")
     end = s.find("\nEXPORT_SYMBOL(vfs_getattr_nosec);", start)
     if start < 0 or end < 0:
         die("stat: vfs_getattr_nosec() bounds not found")
     part = s[start:end]
-    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat);" not in part:
+    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);" not in part:
         call_start = part.find("\tif (inode->i_op->getattr)")
         if call_start < 0:
             die("stat: vfs_getattr_nosec getattr anchor not found")
@@ -227,7 +226,7 @@ extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
 \t\t\t\t\t    request_mask,
 \t\t\t\t\t    query_flags | AT_GETATTR_NOSEC);
 \t\tif (!err)
-\t\t\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat);
+\t\t\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);
 \t\treturn err;
 \t}
 #else
@@ -243,6 +242,25 @@ extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
     if start < 0 or end < 0:
         die("stat: vfs_statx_path() bounds not found")
     part = s[start:end]
+    kstat_mnt_anchor = "int error = vfs_getattr(path, stat, request_mask, flags);"
+    kstat_mnt_hook = """#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+\tif (stat->result_mask & (STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT)) {
+\t\tstat->result_mask &= ~(STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT);
+\t\tif (request_mask & STATX_MNT_ID_UNIQUE) {
+\t\t\tstat->mnt_id = susfs_get_non_sus_mnt_id_unique_from_mnt(real_mount(path->mnt));
+\t\t\tstat->result_mask |= STATX_MNT_ID_UNIQUE;
+\t\t} else {
+\t\t\tstat->result_mask |= STATX_MNT_ID;
+\t\t}
+\t\tgoto bypass_orig_flow;
+\t}
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+"""
+    if "goto bypass_orig_flow;" not in part:
+        if kstat_mnt_anchor not in part:
+            die("statx KSTAT mount-id anchor not found")
+        part = part.replace(kstat_mnt_anchor, kstat_mnt_anchor + "\n\n" + kstat_mnt_hook.rstrip(), 1)
+
     old_unique = "\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id_unique;"
     new_unique = """#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
 \t\tif (real_mount(path->mnt)->mnt_id >= DEFAULT_KSU_MNT_ID &&
@@ -255,23 +273,13 @@ extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT"""
     if "susfs_get_non_sus_mnt_id_unique_from_mnt(real_mount(path->mnt))" not in part:
         part = replace_once(part, old_unique, new_unique, "statx unique mount id")
-    old_plain = "\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id;"
-    new_plain = """#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-\t\tif (real_mount(path->mnt)->mnt_id >= DEFAULT_KSU_MNT_ID &&
-\t\t\tlikely(susfs_is_current_proc_umounted_app()))
-\t\t\tstat->mnt_id = susfs_get_non_sus_mnt_id_from_mnt(real_mount(path->mnt));
-\t\telse
-\t\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id;
-#else
-\t\tstat->mnt_id = real_mount(path->mnt)->mnt_id;
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT"""
-    if "susfs_get_non_sus_mnt_id_from_mnt(real_mount(path->mnt))" not in part:
-        part = replace_once(part, old_plain, new_plain, "statx mount id")
+    # Current Android 16 SUSFS exports only the unique mount-ID translator.
+    # Keep the legacy STATX_MNT_ID value unchanged.
     s = s[:start] + part + s[end:]
 
     p.write_text(s)
     check = p.read_text()
-    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat);" not in check or "susfs_get_non_sus_mnt_id_from_mnt(real_mount(path->mnt))" not in check:
+    if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat, request_mask);" not in check or "susfs_get_non_sus_mnt_id_from_mnt(real_mount(path->mnt))" not in check:
         die("stat: SUSFS KSTAT/MOUNT hooks verification failed")
     (ROOT / "fs/stat.c.rej").unlink(missing_ok=True)
     print("[+] stat.c: SUS_KSTAT and SUS_MOUNT hooks applied")
