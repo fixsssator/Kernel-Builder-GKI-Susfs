@@ -152,9 +152,9 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
     # The OPEN_REDIRECT fallback has a standalone pgoff assignment and must
     # not receive the KSTAT hook.
     kstat_pattern = re.compile(
-        r"(?m)^(?P<indent>[ \\t]*)dev = inode->i_sb->s_dev;\\n"
-        r"(?P=indent)ino = inode->i_ino;\\n"
-        r"(?P=indent)pgoff = \\(\\(loff_t\\)vma->vm_pgoff\\) << PAGE_SHIFT;"
+        r"(?m)^(?P<indent>[ \t]*)dev = inode->i_sb->s_dev;\n"
+        r"(?P=indent)ino = inode->i_ino;\n"
+        r"(?P=indent)pgoff = \(\(loff_t\)vma->vm_pgoff\) << PAGE_SHIFT;"
     )
     if "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode" not in region:
         matches = list(kstat_pattern.finditer(region))
@@ -163,12 +163,11 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
         m = matches[0]
         indent = m.group("indent")
         replacement = m.group(0) + (
-            "\\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\\n"
-            + indent + "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);\\n"
+            "\n#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+            + indent + "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);\n"
             + "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT"
         )
         region = region[:m.start()] + replacement + region[m.end():]
-
     orig_anchor = "\tstart = vma->vm_start;"
     if "orig_flow:" not in region:
         region = replace_once(region, orig_anchor, "#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT\norig_flow:\n#endif // #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT\n\n" + orig_anchor, "task_mmu open redirect label")
