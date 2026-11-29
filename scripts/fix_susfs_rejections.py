@@ -150,15 +150,15 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
 
     # Insert KSTAT immediately after the inode number is read. This is
     # stable across whitespace and avoids matching the OPEN_REDIRECT fallback.
-    kstat_anchor = "\\t\\tino = inode->i_ino;"
+    kstat_anchor = "\t\tino = inode->i_ino;"
     kstat_hook = """ 
 #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-\\t\\tsusfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);
+\t\tsusfs_sus_kstat_spoof_show_map_vma((struct inode *)inode, &dev, &ino);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT"""
     if "susfs_sus_kstat_spoof_show_map_vma((struct inode *)inode" not in region:
         if region.count(kstat_anchor) != 1:
             die(f"task_mmu SUS_KSTAT: expected one inode number assignment, found {region.count(kstat_anchor)}")
-        region = region.replace(kstat_anchor, kstat_anchor + "\\n" + kstat_hook.lstrip(), 1)
+        region = region.replace(kstat_anchor, kstat_anchor + "\n" + kstat_hook.lstrip(), 1)
 
     orig_anchor = "\tstart = vma->vm_start;"
     if "orig_flow:" not in region:
