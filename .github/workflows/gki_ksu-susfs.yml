@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       build_channel:
-        description: 'Build Channel'
+        description: 'Build Channel (dynamic = latest upstream; stable = verified fork)'
         required: false
         type: choice
         options:
           - stable
-          - dynamic 
+          - dynamic
           - main
+        default: dynamic
           
       build_name:
         description: "Build Name"
@@ -32,6 +33,7 @@ on:
           - BakaSU
           - KernelSU
           - Stock
+        default: BakaSU
 
       enable_ksu_susfs:
         description: "Integrate Root Manager and SUSFS? (Select main channel for kernel root without susfs)"
@@ -46,10 +48,10 @@ on:
         default: false
 
       enable_nomount:
-        description: "Inject nomount VFS module"
+        description: "Build in the latest NoMount Suite engine and bundle its module"
         required: false
         type: boolean
-        default: false
+        default: true
         
       ota_url:
         description: "Full OTA ZIP URL (blank produces AK3 zip)"
@@ -408,6 +410,35 @@ jobs:
         run: |
           bash ./scripts/inject_ksu_variant.sh "${{ inputs.root_manager }}"
 
+      - name: Integrate NoMount Suite kernel engine
+        if: inputs.enable_nomount == true
+        run: |
+          set -euo pipefail
+          echo ">>> Resolving the latest NoMount Suite release..."
+          RELEASE_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Bouteillepleine/NoMount-Suite/releases/latest")
+          NOMOUNT_TAG=$(printf '%s' "$RELEASE_JSON" | jq -er '.tag_name')
+          NOMOUNT_COMMIT=$(printf '%s' "$RELEASE_JSON" | jq -er '.target_commitish')
+          echo "NOMOUNT_TAG=$NOMOUNT_TAG" >> "$GITHUB_ENV"
+          echo ">>> NoMount Suite release: $NOMOUNT_TAG ($NOMOUNT_COMMIT)"
+
+          PATCH_DIR="$(mktemp -d)"
+          BASE_URL="https://raw.githubusercontent.com/Bouteillepleine/NoMount-Suite/$NOMOUNT_TAG/hookless"
+          curl -fsSL "$BASE_URL/src/nomount.c" -o kernel_workspace/common/fs/nomount.c
+          curl -fsSL "$BASE_URL/src/nomount.h" -o kernel_workspace/common/fs/nomount.h
+          curl -fsSL "$BASE_URL/patches/nomount_kernel_integration.patch" -o "$PATCH_DIR/nomount_kernel_integration.patch"
+          curl -fsSL "$BASE_URL/patches/nomount_fionread_do_vfs_ioctl.patch" -o "$PATCH_DIR/nomount_fionread_do_vfs_ioctl.patch"
+
+          echo ">>> Applying NoMount Suite kernel integration patches before SUSFS..."
+          cd kernel_workspace/common
+          patch --batch --forward --fuzz=0 -p1 < "$PATCH_DIR/nomount_kernel_integration.patch"
+          patch --batch --forward --fuzz=0 -p1 < "$PATCH_DIR/nomount_fionread_do_vfs_ioctl.patch"
+          cd ../..
+
+          echo "CONFIG_NOMOUNT=y" >> "$GITHUB_STEP_SUMMARY"
+          echo "NoMount Suite: $NOMOUNT_TAG ($NOMOUNT_COMMIT)" >> "$GITHUB_STEP_SUMMARY"
+          echo ">>> NoMount Suite engine and VFS hooks integrated."
+          
       - name: Integrate SUSFS common-side
         if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true && inputs.build_channel != 'main'
         env:
@@ -430,32 +461,20 @@ jobs:
           ./scripts/configure_kconfigs.sh
 
       - name: Inject User Source Files
-        if: inputs.enable_nomount == true || inputs.enable_net_opts == true
-        env:
-          ENABLE_NOMOUNT: ${{ inputs.enable_nomount }}
+        if: inputs.enable_net_opts == true || inputs.enable_nomount == true
         run: |
-          if [ "$ENABLE_NOMOUNT" = "true" ]; then
-            echo ">>> Fetching latest nomount source from master branch..."
-            NOMOUNT_DIR="$(pwd)/tools/user_source/fs/nomount"
-            
-            # Fetch directly from the master branch
-            curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.c" -o "$NOMOUNT_DIR/nomount.c"
-            curl -sSL "https://raw.githubusercontent.com/maxsteeel/nomount/master/kernel/src/nomount.h" -o "$NOMOUNT_DIR/nomount.h"
-          fi
-
-          echo ">>> Injecting user source files into common tree..."
+          set -euo pipefail
+          echo ">>> Injecting optional user source files..."
           shopt -s dotglob nullglob
-          
-          # Only attempt to copy if there are actually files in the directory
-          SRC_FILES=($(pwd)/tools/user_source/*)
-          if [ ${#SRC_FILES[@]} -gt 0 ]; then
-            cp -r "$(pwd)/tools/user_source/"* kernel_workspace/common/
-            echo "  -> Files injected successfully."
-          else
-            echo "  -> No files found in tools/user_source/ to inject."
-          fi
-          
-          echo ">>> Source injection phase complete."
+          for SRC in tools/user_source/*; do
+            [ -e "$SRC" ] || continue
+            # NoMount Suite is integrated separately before SUSFS; skip legacy staged files.
+            if [ "$SRC" = "tools/user_source/fs/nomount" ]; then
+              continue
+            fi
+            cp -r "$SRC" kernel_workspace/common/
+          done
+          echo ">>> Optional source injection phase complete."
         shell: bash
 
       - name: Apply User Patches
@@ -670,34 +689,22 @@ jobs:
           path: out/final/
           if-no-files-found: error
           
-      - name: Fetch NoMount KernelSU Module
+      - name: Fetch NoMount Suite module
         if: inputs.enable_nomount == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo ">>> Fetching latest stable NoMount release module..."
+          set -euo pipefail
+          echo ">>> Fetching the built-in-engine module matching $NOMOUNT_TAG..."
           mkdir -p nomount_extracted
-          
-          # 1. Query GitHub API for the latest release
-          RELEASE_JSON=$(curl -s -H "Authorization: token $GH_TOKEN" \
-            "https://api.github.com/repos/maxsteeel/nomount/releases/latest")
-          
-          # 2. Extract the browser_download_url for the zip asset
-          DOWNLOAD_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' | head -n 1)
-          
-          if [ -n "$DOWNLOAD_URL" ] && [ "$DOWNLOAD_URL" != "null" ]; then
-            echo "  -> Found latest release artifact. Downloading from: $DOWNLOAD_URL"
-            curl -sL -o temp_module.zip "$DOWNLOAD_URL"
-            
-            echo "  -> Extracting module..."
-            unzip -q temp_module.zip -d nomount_extracted/
-            rm temp_module.zip
-            echo "  -> Success! Extracted contents:"
-            ls -la nomount_extracted/
-          else
-            echo "[-] Failed to find a valid zip artifact in the latest release."
-            exit 1
-          fi
+          RELEASE_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Bouteillepleine/NoMount-Suite/releases/tags/$NOMOUNT_TAG")
+          DOWNLOAD_URL=$(printf '%s' "$RELEASE_JSON" | jq -er \
+            '[.assets[] | select(.name | startswith("00_NoMount-Module-") and endswith(".zip"))][0].browser_download_url')
+          curl -fsSL "$DOWNLOAD_URL" -o nomount_suite_module.zip
+          unzip -tq nomount_suite_module.zip
+          unzip -q nomount_suite_module.zip -d nomount_extracted/
+          rm nomount_suite_module.zip
+          echo ">>> Extracted matching NoMount Suite module:"
+          ls -lah nomount_extracted/
         shell: bash
 
       - name: Upload NoMount Module

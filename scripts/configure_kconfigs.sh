@@ -20,6 +20,23 @@ done
 
 cd common
 
+# Fail before compilation if the NoMount source/patch integration is incomplete.
+if [ "$ENABLE_NOMOUNT" = "true" ]; then
+    echo ">>> Verifying NoMount kernel integration..."
+    [ -s fs/nomount.c ] || { echo "[-] fs/nomount.c is missing" >&2; exit 1; }
+    [ -s fs/nomount.h ] || { echo "[-] fs/nomount.h is missing" >&2; exit 1; }
+    grep -q '^config NOMOUNT$' fs/Kconfig || { echo "[-] CONFIG_NOMOUNT Kconfig entry is missing" >&2; exit 1; }
+    grep -Fq 'obj-$(CONFIG_NOMOUNT) += nomount.o' fs/Makefile || {
+        echo "[-] fs/Makefile does not build nomount.o" >&2
+        exit 1
+    }
+    grep -qx 'CONFIG_NOMOUNT=y' ../../tools/nomount.fragment || {
+        echo "[-] tools/nomount.fragment must contain CONFIG_NOMOUNT=y" >&2
+        exit 1
+    }
+    echo ">>> NoMount source and Kconfig integration verified."
+fi
+
     # 2. NEUTRALIZE STRICT SYMBOL LISTS & TRIMMING (ABI Bouncer Bypass)
     case "$BASE_VER" in
         5.10)
@@ -59,12 +76,8 @@ cd common
     # 4. INTEGRATE COMBINED KCONFIG FRAGMENT
     if [ -s "$COMBINED_FRAG" ]; then
         
-        if [ "$ENABLE_NOMOUNT" = "true" ]; then
-            echo ">>> Dynamically wiring NoMount hooks into VFS tree..."
-            grep -q "nomount" fs/Makefile || echo 'obj-$(CONFIG_NOMOUNT)		+= nomount/' >> fs/Makefile
-            grep -q "nomount" fs/Kconfig || echo 'source "fs/nomount/Kconfig"' >> fs/Kconfig
-        fi
-
+        # NoMount Suite adds CONFIG_NOMOUNT and fs/nomount.o through its
+        # upstream kernel integration patch, applied before SUSFS in the workflow.
         case "$BASE_VER" in
             5.10)
                 echo ">>> Injecting Legacy 5.10 Kconfig Fragment..."
@@ -96,6 +109,33 @@ cd common
                 ;;
         esac
     fi
+
+# Confirm that the generated fragment is wired into the selected build system.
+if [ "$ENABLE_NOMOUNT" = "true" ]; then
+    grep -qx 'CONFIG_NOMOUNT=y' "$COMBINED_FRAG" || {
+        echo "[-] CONFIG_NOMOUNT=y was not added to the combined fragment" >&2
+        exit 1
+    }
+    case "$BASE_VER" in
+        5.10|5.15)
+            grep -q 'EXTRA_DEFCONFIG_FRAGMENTS="custom_legacy.fragment"' build.config.gki.aarch64 || {
+                echo "[-] NoMount fragment is not wired into build.config.gki.aarch64" >&2
+                exit 1
+            }
+            ;;
+        *)
+            grep -q 'custom_fragment' BUILD.bazel || {
+                echo "[-] NoMount fragment is not wired into BUILD.bazel" >&2
+                exit 1
+            }
+            [ -s custom_fragment ] || {
+                echo "[-] custom_fragment is missing or empty" >&2
+                exit 1
+            }
+            ;;
+    esac
+    echo ">>> NoMount defconfig fragment wiring verified."
+fi
 
 cd ../..
 echo ">>> Configuration complete."
