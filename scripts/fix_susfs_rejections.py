@@ -109,10 +109,6 @@ def fix_task_mmu():
         decl = """#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 extern void susfs_sus_kstat_spoof_show_map_vma(struct inode *inode, dev_t *out_dev, unsigned long *out_ino);
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
-extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned long *out_ino, dev_t *out_dev, char *spoofed_name);
-#endif // #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
-
 """
         if anchor not in s:
             die("task_mmu: show_map_vma declaration anchor not found")
@@ -134,7 +130,7 @@ extern int susfs_open_redirect_spoof_show_map_vma(struct inode *inode, unsigned 
     inode_anchor = "\t\tconst struct inode *inode = file_user_inode(vma->vm_file);"
     hooks = """#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
 \t\tif (SUSFS_IS_INODE_OPEN_REDIRECT(inode)) {
-\t\t\tif (!susfs_open_redirect_spoof_show_map_vma((struct inode *)inode, &ino, &dev, spoofed_redirected_name)) {
+\t\t\tif (!susfs_open_redirect_spoof_show_map_vma_srcu((struct inode *)inode, &ino, &dev, &spoofed_redirected_name)) {
 \t\t\t\tpgoff = ((loff_t)vma->vm_pgoff) << PAGE_SHIFT;
 \t\t\t\tgoto orig_flow;
 \t\t\t}
