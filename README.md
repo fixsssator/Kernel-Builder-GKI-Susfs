@@ -26,6 +26,8 @@ The result is a single, tailor-made kernel artifact paired with its matching Man
 * **Smart Stock Isolation:** Select `Stock` to build from a pristine Google source tree without root source code—ideal for APatch or Magisk users who want custom Kconfigs or network tweaks baked in.
 * **SuSFS Integration:** Automated common-side SuSFS patching and rejection handling across GKI branches (`5.10` / Android 12 through `6.18` / Android 17).
 * **NoMount Suite (built-in engine):** When enabled, resolves the latest `Bouteillepleine/NoMount-Suite` release, applies its hookless kernel integration and VFS ioctl patches before SuSFS, builds with `CONFIG_NOMOUNT=y`, and bundles the matching `00_NoMount-Module` zip for kernels with the engine built in.
+
+  The generic hookless engine provides VFS redirection and its documented metadata/xattr hooks; it does not include the separate `_ghost` and `_pathhide` call-site cloaks carried by the project's dedicated kernel forks.
 * **Network Optimizations:** One-click injection of BBR congestion control, CAKE queuing, TCP FastOpen, and ECN, along with version-aware user patches.
 * **Custom `uname` Identity:** Optionally override the kernel release suffix (`uname -r`) and build timestamp (`uname -v`), or leave blank to preserve the official Google kernel commit hash and timestamp.
 * **Flexible Packaging:** Outputs a ready-to-flash `AnyKernel3` (AK3) zip by default. Supply a direct full OTA ZIP URL to extract the stock `boot.img`, swap in the compiled `Image` with `magiskboot`, and package both the repacked `boot.img` and an AK3 zip.
