@@ -118,18 +118,18 @@ if [ "$ENABLE_NOMOUNT" = "true" ]; then
     }
     case "$BASE_VER" in
         5.10|5.15)
-            grep -q 'EXTRA_DEFCONFIG_FRAGMENTS="custom_legacy.fragment"' common/build.config.gki.aarch64 || {
+            grep -q 'EXTRA_DEFCONFIG_FRAGMENTS="custom_legacy.fragment"' build.config.gki.aarch64 || {
                 echo "[-] NoMount fragment is not wired into build.config.gki.aarch64" >&2
                 exit 1
             }
             ;;
         *)
-            grep -q 'custom_fragment' common/BUILD.bazel || {
-                echo "[-] NoMount fragment is not wired into common/BUILD.bazel" >&2
+            grep -q 'custom_fragment' BUILD.bazel || {
+                echo "[-] NoMount fragment is not wired into BUILD.bazel" >&2
                 exit 1
             }
-            [ -s common/custom_fragment ] || {
-                echo "[-] common/custom_fragment is missing or empty" >&2
+            [ -s custom_fragment ] || {
+                echo "[-] custom_fragment is missing or empty" >&2
                 exit 1
             }
             ;;
