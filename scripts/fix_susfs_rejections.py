@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-ROOT = Path("kernel_workspace/common")
+ROOT = Path("common")
 
 def die(msg):
     raise SystemExit("[-] SUSFS compatibility repair: " + msg)
