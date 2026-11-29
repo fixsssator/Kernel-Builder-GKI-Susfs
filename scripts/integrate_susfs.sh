@@ -39,6 +39,8 @@ cp -rf susfs4ksu/kernel_patches/fs/* common/fs/
 cp -rf susfs4ksu/kernel_patches/include/linux/* common/include/linux/
 
 echo ">>> Applying common kernel SUSFS patch..."
-(cd common && patch -p1 --no-backup-if-mismatch < "$(basename "${COMMON_PATCH_SRC}")") || true
+if ! (cd common && patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch < "$(basename "${COMMON_PATCH_SRC}")"); then
+    echo "[!] SUSFS patch reported rejected hunks; handing them to fix_susfs_rejections.sh."
+fi
 
 echo ">>> SUSFS common-side integration complete!"
