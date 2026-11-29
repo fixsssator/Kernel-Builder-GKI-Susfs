@@ -217,27 +217,27 @@ extern u64 susfs_get_non_sus_mnt_id_unique_from_mnt(struct mount *orig_mnt);
         die("stat: vfs_getattr_nosec() bounds not found")
     part = s[start:end]
     if "susfs_sus_kstat_spoof_generic_fillattr(inode, stat);" not in part:
-        call_start = part.find("\\tif (inode->i_op->getattr)")
+        call_start = part.find("\tif (inode->i_op->getattr)")
         if call_start < 0:
             die("stat: vfs_getattr_nosec getattr anchor not found")
         call_end = part.find(";", call_start)
         if call_end < 0 or "inode->i_op->getattr" not in part[call_start:call_end]:
             die("stat: vfs_getattr_nosec getattr call is incomplete")
         call_end += 1
-        new = """\\tif (inode->i_op->getattr)
+        new = """\tif (inode->i_op->getattr)
 #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-\\t{
-\\t\\tint err = inode->i_op->getattr(idmap, path, stat,
-\\t\\t\\t\\t\\t    request_mask,
-\\t\\t\\t\\t\\t    query_flags | AT_GETATTR_NOSEC);
-\\t\\tif (!err)
-\\t\\t\\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat);
-\\t\\treturn err;
-\\t}
+\t{
+\t\tint err = inode->i_op->getattr(idmap, path, stat,
+\t\t\t\t\t    request_mask,
+\t\t\t\t\t    query_flags | AT_GETATTR_NOSEC);
+\t\tif (!err)
+\t\t\tsusfs_sus_kstat_spoof_generic_fillattr(inode, stat);
+\t\treturn err;
+\t}
 #else
-\\t\\treturn inode->i_op->getattr(idmap, path, stat,
-\\t\\t\\t\\t\\t    request_mask,
-\\t\\t\\t\\t\\t    query_flags | AT_GETATTR_NOSEC);
+\t\treturn inode->i_op->getattr(idmap, path, stat,
+\t\t\t\t\t    request_mask,
+\t\t\t\t\t    query_flags | AT_GETATTR_NOSEC);
 #endif"""
         part = part[:call_start] + new + part[call_end:]
     s = s[:start] + part + s[end:]
