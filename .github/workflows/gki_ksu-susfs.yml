@@ -452,6 +452,11 @@ jobs:
         run: |
           bash ./scripts/fix_susfs_rejections.sh
 
+      - name: Fix SUSFS kallsyms iterator declaration
+        if: inputs.root_manager != 'Stock' && inputs.enable_ksu_susfs == true && inputs.build_channel != 'main'
+        run: |
+          python3 ./scripts/fix_susfs_kallsyms.py
+
       - name: Configure Kconfigs and Fragments
         env:
           ENABLE_NOMOUNT: ${{ inputs.enable_nomount }}
