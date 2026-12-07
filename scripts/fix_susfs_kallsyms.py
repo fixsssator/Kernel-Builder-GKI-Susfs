@@ -7,13 +7,11 @@ common = Path("kernel_workspace/common")
 if not common.is_dir():
     raise SystemExit(f"[-] Missing expected kernel source directory: {common}")
 
-# Do not assume the SUSFS code stays in a file named kallsyms.c. Some kernel
-# layouts/patch revisions move the helper or change the surrounding file.
-loop_re = re.compile(
-    r"for\\s*\\(\\s*p\\s*=\\s*ksu_susfs_prefixes\\s*;"
-)
+# Do not assume the SUSFS code stays in a file named kallsyms.c. Search the
+# common source tree because upstream revisions may move the helper.
+loop_re = re.compile(r"for\s*\(\s*p\s*=\s*ksu_susfs_prefixes\s*;")
 fixed_re = re.compile(
-    r"for\\s*\\(\\s*__typeof__\\s*\\(\\s*&\\s*ksu_susfs_prefixes\\s*\\[\\s*0\\s*\\]\\s*\\)\\s+p\\s*=\\s*ksu_susfs_prefixes\\s*;"
+    r"for\s*\(\s*__typeof__\s*\(\s*&\s*ksu_susfs_prefixes\s*\[\s*0\s*\]\s*\)\s+p\s*=\s*ksu_susfs_prefixes\s*;"
 )
 
 matches = []
@@ -60,7 +58,7 @@ elif len(matches) == 0:
                 locations.append(f"{path}:{number}: {line.strip()}")
     raise SystemExit(
         "[-] Found ksu_susfs_prefixes, but its loop does not match the known declaration "
-        "and is not already fixed. Inspect these locations:\\n" + "\\n".join(locations[:20])
+        "and is not already fixed. Inspect these locations:\n" + "\n".join(locations[:20])
     )
 else:
     paths = [str(path) for path, _ in matches] + [str(path) for path in already_fixed]
