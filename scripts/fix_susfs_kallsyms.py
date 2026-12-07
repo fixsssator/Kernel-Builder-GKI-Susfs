@@ -1,24 +1,44 @@
 #!/usr/bin/env python3
-"""Fix the missing iterator declaration in the SUSFS kallsyms filter."""
+"""Fix the SUSFS kallsyms iterator declaration in whichever common-tree file contains it."""
 from pathlib import Path
 
-path = Path("kernel_workspace/common/scripts/kallsyms.c")
-if not path.is_file():
-    raise SystemExit(f"[-] Missing expected source file: {path}")
+common = Path("kernel_workspace/common")
+if not common.is_dir():
+    raise SystemExit(f"[-] Missing expected kernel source directory: {common}")
 
-source = path.read_text()
 broken = "for (p = ksu_susfs_prefixes; *p; p++)"
 fixed = "for (__typeof__(&ksu_susfs_prefixes[0]) p = ksu_susfs_prefixes; *p; p++)"
 
-count = source.count(broken)
-if count == 1:
+# SUSFS revisions have placed this filter in different kallsyms.c files.
+# Search the actual source tree instead of assuming scripts/kallsyms.c.
+matches = []
+already_fixed = []
+for path in common.rglob("kallsyms.c"):
+    try:
+        source = path.read_text()
+    except (OSError, UnicodeError):
+        continue
+
+    if broken in source:
+        matches.append((path, source))
+    elif fixed in source:
+        already_fixed.append(path)
+
+if len(matches) == 1:
+    path, source = matches[0]
     source = source.replace(broken, fixed, 1)
     path.write_text(source)
-    print("[+] Fixed SUSFS kallsyms iterator: declared p using the array element pointer type.")
-elif count == 0 and source.count(fixed) == 1:
-    print("[i] SUSFS kallsyms iterator fix is already present.")
-else:
+    print(f"[+] Fixed SUSFS kallsyms iterator declaration in {path}.")
+elif len(matches) == 0 and len(already_fixed) == 1:
+    print(f"[i] SUSFS kallsyms iterator fix is already present in {already_fixed[0]}.")
+elif len(matches) == 0 and len(already_fixed) == 0:
     raise SystemExit(
-        f"[-] Expected exactly one unpatched SUSFS iterator, found {count}; "
-        "refusing to modify an unexpected source layout."
+        "[-] Could not find the SUSFS kallsyms iterator in any common/**/kallsyms.c. "
+        "No source was modified; inspect the checked-out SUSFS patch and source tree."
+    )
+else:
+    paths = [str(path) for path, _ in matches] + [str(path) for path in already_fixed]
+    raise SystemExit(
+        "[-] Found multiple SUSFS kallsyms iterator locations; refusing an ambiguous edit: "
+        + ", ".join(paths)
     )
