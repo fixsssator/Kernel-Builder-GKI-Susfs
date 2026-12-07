@@ -415,12 +415,18 @@ jobs:
         run: |
           set -euo pipefail
           echo ">>> Resolving the latest NoMount Suite release..."
-          RELEASE_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/Bouteillepleine/NoMount-Suite/releases/latest")
-          NOMOUNT_TAG=$(printf '%s' "$RELEASE_JSON" | jq -er '.tag_name')
-          NOMOUNT_COMMIT=$(printf '%s' "$RELEASE_JSON" | jq -er '.target_commitish')
+          # Resolve the latest tag through GitHub's release redirect instead of the
+          # rate-limited REST API. This endpoint redirects /releases/latest to /releases/tag/<tag>.
+          LATEST_RELEASE_URL=$(curl --retry 3 --retry-all-errors --retry-delay 2 -fsSL \
+            -o /dev/null -w '%{url_effective}' \
+            "https://github.com/Bouteillepleine/NoMount-Suite/releases/latest")
+          NOMOUNT_TAG="${LATEST_RELEASE_URL##*/}"
+          if [[ ! "$NOMOUNT_TAG" =~ ^v?[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "[-] Could not resolve a valid NoMount Suite release tag from: $LATEST_RELEASE_URL"
+            exit 1
+          fi
           echo "NOMOUNT_TAG=$NOMOUNT_TAG" >> "$GITHUB_ENV"
-          echo ">>> NoMount Suite release: $NOMOUNT_TAG ($NOMOUNT_COMMIT)"
+          echo ">>> NoMount Suite release: $NOMOUNT_TAG"
 
           PATCH_DIR="$(mktemp -d)"
           BASE_URL="https://raw.githubusercontent.com/Bouteillepleine/NoMount-Suite/$NOMOUNT_TAG/hookless"
@@ -700,11 +706,9 @@ jobs:
           set -euo pipefail
           echo ">>> Fetching the built-in-engine module matching $NOMOUNT_TAG..."
           mkdir -p nomount_extracted
-          RELEASE_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/Bouteillepleine/NoMount-Suite/releases/tags/$NOMOUNT_TAG")
-          DOWNLOAD_URL=$(printf '%s' "$RELEASE_JSON" | jq -er \
-            '[.assets[] | select(.name | startswith("00_NoMount-Module-") and endswith(".zip"))][0].browser_download_url')
-          curl -fsSL "$DOWNLOAD_URL" -o nomount_suite_module.zip
+          # Asset names are versioned consistently with the release tag.
+          DOWNLOAD_URL="https://github.com/Bouteillepleine/NoMount-Suite/releases/download/$NOMOUNT_TAG/00_NoMount-Module-$NOMOUNT_TAG.zip"
+          curl --retry 3 --retry-all-errors --retry-delay 2 -fsSL "$DOWNLOAD_URL" -o nomount_suite_module.zip
           unzip -tq nomount_suite_module.zip
           unzip -q nomount_suite_module.zip -d nomount_extracted/
           rm nomount_suite_module.zip
