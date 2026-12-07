@@ -421,7 +421,7 @@ jobs:
             -o /dev/null -w '%{url_effective}' \
             "https://github.com/Bouteillepleine/NoMount-Suite/releases/latest")
           NOMOUNT_TAG="${LATEST_RELEASE_URL##*/}"
-          if [[ ! "$NOMOUNT_TAG" =~ ^v?[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          if [[ ! "$NOMOUNT_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "[-] Could not resolve a valid NoMount Suite release tag from: $LATEST_RELEASE_URL"
             exit 1
           fi
@@ -442,7 +442,7 @@ jobs:
           cd ../..
 
           echo "CONFIG_NOMOUNT=y" >> "$GITHUB_STEP_SUMMARY"
-          echo "NoMount Suite: $NOMOUNT_TAG ($NOMOUNT_COMMIT)" >> "$GITHUB_STEP_SUMMARY"
+          echo "NoMount Suite: $NOMOUNT_TAG" >> "$GITHUB_STEP_SUMMARY"
           echo ">>> NoMount Suite engine and VFS hooks integrated."
           
       - name: Integrate SUSFS common-side
